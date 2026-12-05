@@ -28,6 +28,7 @@ const navGroups: NavGroup[] = [
 const navItems: NavItem[] = [
   { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard, permission: 'admin:dashboard:view' },
   { href: '/pedidos', label: 'Pedidos', icon: ShoppingCart, permission: 'order:list' },
+  { href: '/pagos', label: 'Pagos', icon: ShoppingCart, permission: 'order:payment:read' },
   { href: '/catalogo', label: 'Catálogo', icon: Package, permission: 'catalog:product:list' },
   { href: '/almacen/recepciones', label: 'Recepciones', icon: Warehouse, permission: 'wms:reception:create' },
   { href: '/almacen/transferencias', label: 'Transferencias', icon: Warehouse, permission: 'wms:transfer:create' },

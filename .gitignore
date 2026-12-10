@@ -17,3 +17,6 @@ src/types/client.ts
 .atl/
 # Local ODD task documents (agent state, like .atl/)
 odd/
+
+# Fotos de productos (pesadas, no versionar)
+docs/catalog/

@@ -21,6 +21,11 @@ type ContractSchemas = components['schemas'];
 // Direct re-exports — contract shape already equals the UI shape
 // ---------------------------------------------------------------------------
 export type BackofficePermissions = ContractSchemas['BackofficePermissions'];
+
+// --- T10: cola de pagos manuales (admin@1.9.0) — shapes usados tal cual ---
+export type BackofficePendingPayment = ContractSchemas['BackofficePendingPayment'];
+export type ConfirmManualPaymentInput = ContractSchemas['ConfirmManualPaymentInput'];
+export type RejectManualPaymentInput = ContractSchemas['RejectManualPaymentInput'];
 export type DashboardStats = ContractSchemas['BackofficeDashboardStats'];
 export type ProductionOrder = ContractSchemas['ProductionOrder'];
 
@@ -322,6 +327,27 @@ export const backofficeApi = {
       method: 'POST',
       body: JSON.stringify({ text }),
     }),
+
+  // --- T10: cola de pagos manuales (admin@1.9.0). 409 ya confirmada/SHA duplicado y
+  // 404 sin prueba se propagan como API error para que la UI los muestre. ---
+  listPendingPayments: () =>
+    fetchBackofficeApi<{ items: BackofficePendingPayment[] }>('/backoffice/payments/pending').then((r) => r.items),
+  confirmPayment: async (orderId: string, deliveryDate: string) => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(deliveryDate)) throw new Error('La fecha de entrega es obligatoria (YYYY-MM-DD)');
+    const body: ConfirmManualPaymentInput = { deliveryDate };
+    return fetchBackofficeApi<{ success: boolean }>(`/backoffice/payments/${orderId}/confirm`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    });
+  },
+  rejectPayment: async (orderId: string, reason: string) => {
+    if (!reason.trim()) throw new Error('El motivo es obligatorio');
+    const body: RejectManualPaymentInput = { reason: reason.trim() };
+    return fetchBackofficeApi<{ success: boolean }>(`/backoffice/payments/${orderId}/reject`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    });
+  },
 
   // WMS
   getStockAlerts: () => fetchBackofficeApi<{ alerts: StockAlert[] }>('/backoffice/wms/alerts').then((r) => r.alerts),

@@ -50,6 +50,13 @@ export function PaymentQueue({ items, canConfirm, onChanged }: { items: Backoffi
               <span className="inline-block mt-1 text-xs rounded-full px-2 py-0.5 bg-green-50 text-green-800 border border-green-200">Coincide número y monto</span>
             )}
             {it.proofSha256 && <span className="block font-mono text-[11px] text-gray-400 mt-1">SHA-256: {it.proofSha256.slice(0, 4)}…{it.proofSha256.slice(-4)}</span>}
+            {it.proofUrl ? (
+              <a href={it.proofUrl} target="_blank" rel="noreferrer" data-testid={`pago-captura-${it.orderId}`}>
+                <img src={it.proofUrl} alt={`Captura de pago ${it.orderCode}`} className="mt-2 max-h-48 rounded-lg border" loading="lazy" />
+              </a>
+            ) : (
+              <p className="mt-2 text-sm text-amber-700" data-testid={`pago-captura-${it.orderId}`}>Captura no disponible — verificar por SHA</p>
+            )}
           </div>
           <div>
             <label htmlFor={`d-${it.orderId}`} className="block text-xs font-medium text-gray-700">Fecha de entrega (obligatoria)</label>

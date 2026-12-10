@@ -2,19 +2,18 @@
 
 import { useEffect, useState, useCallback } from 'react';
 import Link from 'next/link';
-import { Plus, Eye, EyeOff, Pencil } from 'lucide-react';
+import { Plus, Pencil } from 'lucide-react';
 import { backofficeApi, type BackofficeProduct } from '@/lib/api';
 
-type StatusTab = 'all' | 'PUBLISHED' | 'DRAFT' | 'ARCHIVED';
+type VisibleTab = 'all' | 'visible' | 'hidden';
 
-const TABS: { id: StatusTab; label: string }[] = [
+const TABS: { id: VisibleTab; label: string }[] = [
   { id: 'all', label: 'Todos' },
-  { id: 'PUBLISHED', label: 'Publicados' },
-  { id: 'DRAFT', label: 'Borradores' },
-  { id: 'ARCHIVED', label: 'Archivados' },
+  { id: 'visible', label: 'Visibles' },
+  { id: 'hidden', label: 'No visibles' },
 ];
 
-async function fetchByStatus(status: Exclude<StatusTab, 'all'>, search?: string): Promise<BackofficeProduct[]> {
+async function fetchByStatus(status: 'PUBLISHED' | 'DRAFT' | 'ARCHIVED', search?: string): Promise<BackofficeProduct[]> {
   const r = await backofficeApi.listProducts({ search: search || undefined, pageSize: 50, status });
   return r.items.map((p) => ({ ...p, status }));
 }
@@ -23,20 +22,26 @@ export default function CatalogoAdminPage() {
   const [products, setProducts] = useState<BackofficeProduct[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
-  const [tab, setTab] = useState<StatusTab>('all');
+  const [tab, setTab] = useState<VisibleTab>('all');
 
-  const fetchProducts = useCallback(async (searchTerm?: string, activeTab: StatusTab = 'all') => {
+  const fetchProducts = useCallback(async (searchTerm?: string, activeTab: VisibleTab = 'all') => {
     setLoading(true);
     try {
-      if (activeTab === 'all') {
+      if (activeTab === 'visible') {
+        setProducts(await fetchByStatus('PUBLISHED', searchTerm));
+      } else if (activeTab === 'hidden') {
+        const [draft, arch] = await Promise.all([
+          fetchByStatus('DRAFT', searchTerm),
+          fetchByStatus('ARCHIVED', searchTerm),
+        ]);
+        setProducts([...draft, ...arch]);
+      } else {
         const [pub, draft, arch] = await Promise.all([
           fetchByStatus('PUBLISHED', searchTerm),
           fetchByStatus('DRAFT', searchTerm),
           fetchByStatus('ARCHIVED', searchTerm),
         ]);
         setProducts([...pub, ...draft, ...arch]);
-      } else {
-        setProducts(await fetchByStatus(activeTab, searchTerm));
       }
     } catch {
       setProducts([]);
@@ -47,30 +52,20 @@ export default function CatalogoAdminPage() {
 
   useEffect(() => { fetchProducts(search, tab); }, [fetchProducts, tab]);
 
-  async function handleUnpublish(productId: string) {
-    if (!confirm('¿Despublicar este producto? Ya no será visible en la tienda. Podrás republicarlo después.')) return;
-    await backofficeApi.unpublishProduct(productId);
-    fetchProducts(search, tab);
-  }
-
-  async function handlePublish(productId: string) {
-    if (!confirm('¿Publicar este producto? Será visible en la tienda.')) return;
-    try {
-      await backofficeApi.publishProduct(productId);
-    } catch {
-      alert('No se pudo publicar. Revisa que tenga variante activa con precio.');
+  async function handleToggle(product: BackofficeProduct) {
+    if (product.published) {
+      if (!confirm(`¿Ocultar «${product.name}»? Dejará de ser visible en la tienda.`)) return;
+      await backofficeApi.unpublishProduct(product.productId);
+    } else {
+      if (!confirm(`¿Hacer visible «${product.name}» en la tienda?`)) return;
+      try {
+        await backofficeApi.publishProduct(product.productId);
+      } catch {
+        alert('No se pudo hacer visible. Revisa que tenga variante activa con precio.');
+        return;
+      }
     }
     fetchProducts(search, tab);
-  }
-
-  function statusBadge(p: BackofficeProduct) {
-    if (p.status === 'DRAFT') {
-      return <span className="inline-flex items-center gap-1 text-xs text-gray-500 bg-gray-100 px-2 py-0.5 rounded-full"><EyeOff className="w-3 h-3" /> Borrador</span>;
-    }
-    if (p.status === 'ARCHIVED') {
-      return <span className="inline-flex items-center gap-1 text-xs text-amber-700 bg-amber-100 px-2 py-0.5 rounded-full"><EyeOff className="w-3 h-3" /> Archivado</span>;
-    }
-    return <span className="inline-flex items-center gap-1 text-xs text-green-700 bg-green-100 px-2 py-0.5 rounded-full"><Eye className="w-3 h-3" /> Público</span>;
   }
 
   return (
@@ -82,8 +77,8 @@ export default function CatalogoAdminPage() {
         </Link>
       </div>
 
-      {/* Status tabs */}
-      <div className="flex gap-1 bg-gray-100 p-1 rounded-lg w-fit" role="tablist" aria-label="Filtrar por estado">
+      {/* Visibility tabs */}
+      <div className="flex gap-1 bg-gray-100 p-1 rounded-lg w-fit" role="tablist" aria-label="Filtrar por visibilidad">
         {TABS.map((t) => (
           <button
             key={t.id}
@@ -91,7 +86,7 @@ export default function CatalogoAdminPage() {
             aria-selected={tab === t.id}
             onClick={() => setTab(t.id)}
             className={`px-3 py-1.5 text-sm font-medium rounded-md transition-colors ${tab === t.id ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-700'}`}
-            data-testid={`catalogo-tab-${t.id.toLowerCase()}`}
+            data-testid={`catalogo-tab-${t.id}`}
           >
             {t.label}
           </button>
@@ -115,7 +110,7 @@ export default function CatalogoAdminPage() {
                 <th className="px-4 py-3 text-left font-medium text-gray-600">Producto</th>
                 <th className="px-4 py-3 text-left font-medium text-gray-600 hidden sm:table-cell">SKU</th>
                 <th className="px-4 py-3 text-right font-medium text-gray-600">Precio</th>
-                <th className="px-4 py-3 text-center font-medium text-gray-600">Estado</th>
+                <th className="px-4 py-3 text-center font-medium text-gray-600">Visible</th>
                 <th className="px-4 py-3 text-right font-medium text-gray-600">Acciones</th>
               </tr>
             </thead>
@@ -130,18 +125,25 @@ export default function CatalogoAdminPage() {
                   </td>
                   <td className="px-4 py-3 text-gray-500 font-mono text-xs hidden sm:table-cell">{p.sku}</td>
                   <td className="px-4 py-3 text-right font-medium">S/ {(p.priceCents / 100).toFixed(2)}</td>
-                  <td className="px-4 py-3 text-center">{statusBadge(p)}</td>
+                  <td className="px-4 py-3 text-center">
+                    <button
+                      role="switch"
+                      aria-checked={p.published}
+                      aria-label={`Visible en tienda: ${p.name}`}
+                      title={p.published ? 'Visible — clic para ocultar' : 'No visible — clic para mostrar'}
+                      onClick={() => handleToggle(p)}
+                      className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${p.published ? 'bg-green-600' : 'bg-gray-300'}`}
+                      data-testid={`catalogo-visibility-${p.productId}`}
+                    >
+                      <span className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${p.published ? 'translate-x-6' : 'translate-x-1'}`} />
+                    </button>
+                  </td>
                   <td className="px-4 py-3 text-right">
                     <div className="flex items-center justify-end gap-2">
                       {/* Static route + query param (?id=): reliable in static export.
                           A dynamic [productId] route can't be resolved for non-prerendered ids
                           (falls back to '/' → RootPage → /dashboard). */}
                       <Link href={`/catalogo/editar/?id=${p.productId}`} className="text-gray-400 hover:text-brand-primary" title="Editar" data-testid={`catalogo-edit-${p.productId}`}><Pencil className="w-4 h-4" /></Link>
-                      {p.published ? (
-                        <button onClick={() => handleUnpublish(p.productId)} className="text-gray-400 hover:text-red-600" title="Despublicar" data-testid={`catalogo-unpublish-${p.productId}`}><EyeOff className="w-4 h-4" /></button>
-                      ) : (
-                        <button onClick={() => handlePublish(p.productId)} className="text-gray-400 hover:text-green-600" title="Publicar" data-testid={`catalogo-publish-${p.productId}`}><Eye className="w-4 h-4" /></button>
-                      )}
                     </div>
                   </td>
                 </tr>

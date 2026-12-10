@@ -2,10 +2,14 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { backofficeApi, type BackofficeProduct } from '@/lib/api';
+import { backofficeApi, type BackofficeProduct, type BackofficeCategory } from '@/lib/api';
 import { ArrowLeft } from 'lucide-react';
 import Link from 'next/link';
 import { ProductImageManager } from '@/components/catalog/product-image-manager';
+
+function flattenCategories(level1: BackofficeCategory[], children: Record<string, BackofficeCategory[]>): BackofficeCategory[] {
+  return [...level1, ...Object.values(children).flat()];
+}
 
 export function EditarProductoClient() {
   const router = useRouter();
@@ -14,17 +18,21 @@ export function EditarProductoClient() {
   const productId = searchParams.get('id') ?? '';
 
   const [product, setProduct] = useState<BackofficeProduct | null>(null);
+  const [categories, setCategories] = useState<BackofficeCategory[]>([]);
   const [loading, setLoading] = useState(true);
   const [name, setName] = useState('');
-  const [slug, setSlug] = useState('');
   const [description, setDescription] = useState('');
   const [categoryId, setCategoryId] = useState('');
   const [priceCents, setPriceCents] = useState('');
-  const [costCents, setCostCents] = useState('');
-  const [lowStockThreshold, setLowStockThreshold] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
+
+  useEffect(() => {
+    backofficeApi.listCategories()
+      .then((t) => setCategories(flattenCategories(t.level1, t.children).filter((c) => c.isActive)))
+      .catch(() => setCategories([]));
+  }, []);
 
   useEffect(() => {
     if (!productId) return;
@@ -32,12 +40,9 @@ export function EditarProductoClient() {
       .then((p) => {
         setProduct(p);
         setName(p.name);
-        setSlug(p.slug);
         setDescription(p.description ?? '');
         setCategoryId(p.categoryId);
         setPriceCents(String(p.priceCents / 100));
-        setCostCents(p.costCents ? String(p.costCents / 100) : '');
-        setLowStockThreshold(p.lowStockThreshold ? String(p.lowStockThreshold) : '');
       })
       .catch((err) => setError(err instanceof Error ? err.message : 'Error al cargar producto'))
       .finally(() => setLoading(false));
@@ -52,12 +57,9 @@ export function EditarProductoClient() {
     try {
       await backofficeApi.updateProduct(productId, {
         name,
-        slug,
         description: description || undefined,
         categoryId,
         priceCents: Math.round(Number(priceCents) * 100),
-        costCents: costCents ? Math.round(Number(costCents) * 100) : undefined,
-        lowStockThreshold: lowStockThreshold ? Number(lowStockThreshold) : undefined,
       });
       setSuccess('Producto actualizado correctamente');
     } catch (err) {
@@ -96,6 +98,11 @@ export function EditarProductoClient() {
           <ArrowLeft className="w-5 h-5" />
         </Link>
         <h1 className="text-2xl font-display font-bold text-gray-900">Editar Producto</h1>
+        {product && (
+          <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${product.published ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-500'}`}>
+            {product.published ? 'Público' : 'No publicado'}
+          </span>
+        )}
       </div>
 
       {/* Product image manager */}
@@ -113,30 +120,22 @@ export function EditarProductoClient() {
           <input id="edit-name" type="text" required value={name} onChange={(e) => setName(e.target.value)} className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm" data-testid="edit-product-name" />
         </div>
         <div>
-          <label htmlFor="edit-slug" className="block text-sm font-medium text-gray-700 mb-1">Slug (URL)</label>
-          <input id="edit-slug" type="text" value={slug} onChange={(e) => setSlug(e.target.value)} className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm font-mono" data-testid="edit-product-slug" />
-        </div>
-        <div>
           <label htmlFor="edit-desc" className="block text-sm font-medium text-gray-700 mb-1">Descripción</label>
           <textarea id="edit-desc" rows={3} value={description} onChange={(e) => setDescription(e.target.value)} className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm" data-testid="edit-product-description" />
         </div>
         <div>
           <label htmlFor="edit-category" className="block text-sm font-medium text-gray-700 mb-1">Categoría</label>
-          <input id="edit-category" type="text" value={categoryId} onChange={(e) => setCategoryId(e.target.value)} placeholder="ID de categoría" className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm" data-testid="edit-product-category" />
+          <select id="edit-category" value={categoryId} onChange={(e) => setCategoryId(e.target.value)} className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white" data-testid="edit-product-category">
+            <option value="">Elegir categoría…</option>
+            {categories.map((c) => (
+              <option key={c.categoryId} value={c.categoryId}>{c.name}</option>
+            ))}
+          </select>
         </div>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <div>
-            <label htmlFor="edit-price" className="block text-sm font-medium text-gray-700 mb-1">Precio (S/) *</label>
-            <input id="edit-price" type="number" step="0.01" min="0.01" required value={priceCents} onChange={(e) => setPriceCents(e.target.value)} className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm" data-testid="edit-product-price" />
-          </div>
-          <div>
-            <label htmlFor="edit-cost" className="block text-sm font-medium text-gray-700 mb-1">Costo (S/)</label>
-            <input id="edit-cost" type="number" step="0.01" min="0" value={costCents} onChange={(e) => setCostCents(e.target.value)} className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm" data-testid="edit-product-cost" />
-          </div>
-          <div>
-            <label htmlFor="edit-threshold" className="block text-sm font-medium text-gray-700 mb-1">Umbral stock bajo</label>
-            <input id="edit-threshold" type="number" min="0" value={lowStockThreshold} onChange={(e) => setLowStockThreshold(e.target.value)} className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm" data-testid="edit-product-threshold" />
-          </div>
+        <div>
+          <label htmlFor="edit-price" className="block text-sm font-medium text-gray-700 mb-1">Precio (S/) *</label>
+          <input id="edit-price" type="number" step="0.01" min="0.01" required value={priceCents} onChange={(e) => setPriceCents(e.target.value)} className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm" data-testid="edit-product-price" />
+          <p className="text-xs text-gray-400 mt-1">Actualiza el precio de la variante por defecto.</p>
         </div>
 
         {error && <p className="text-sm text-red-600" data-testid="edit-product-error">{error}</p>}

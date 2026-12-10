@@ -21,8 +21,18 @@ export default function CatalogoAdminPage() {
   useEffect(() => { fetchProducts(); }, []);
 
   async function handleUnpublish(productId: string) {
-    if (!confirm('¿Despublicar este producto? Ya no será visible en la tienda.')) return;
+    if (!confirm('¿Despublicar este producto? Ya no será visible en la tienda. Podrás republicarlo después.')) return;
     await backofficeApi.unpublishProduct(productId);
+    fetchProducts(search);
+  }
+
+  async function handlePublish(productId: string) {
+    if (!confirm('¿Publicar este producto? Será visible en la tienda.')) return;
+    try {
+      await backofficeApi.publishProduct(productId);
+    } catch {
+      alert('No se pudo publicar. Revisa que tenga variante activa con precio.');
+    }
     fetchProducts(search);
   }
 
@@ -80,8 +90,10 @@ export default function CatalogoAdminPage() {
                           A dynamic [productId] route can't be resolved for non-prerendered ids
                           (falls back to '/' → RootPage → /dashboard). */}
                       <Link href={`/catalogo/editar/?id=${p.productId}`} className="text-gray-400 hover:text-brand-primary" title="Editar" data-testid={`catalogo-edit-${p.productId}`}><Pencil className="w-4 h-4" /></Link>
-                      {p.published && (
+                      {p.published ? (
                         <button onClick={() => handleUnpublish(p.productId)} className="text-gray-400 hover:text-red-600" title="Despublicar" data-testid={`catalogo-unpublish-${p.productId}`}><EyeOff className="w-4 h-4" /></button>
+                      ) : (
+                        <button onClick={() => handlePublish(p.productId)} className="text-gray-400 hover:text-green-600" title="Publicar" data-testid={`catalogo-publish-${p.productId}`}><Eye className="w-4 h-4" /></button>
                       )}
                     </div>
                   </td>

@@ -191,16 +191,25 @@ export interface BackofficeProduct {
   createdAt: string;
 }
 
-export interface CreateProductInput {
-  name: string;
-  slug: string;
+// --- Ronda catalogo-estado (admin@{latest}): product create/update/category shapes
+// used as-is. New products are created DRAFT with one variant; publish/unpublish
+// drive status (PATCH never changes status).
+export type CreateProductInput = ContractSchemas['CreateProductInput'];
+export type CreateProductVariantInput = ContractSchemas['CreateProductVariantInput'];
+export type BackofficeCategory = ContractSchemas['BackofficeCategory'];
+export type CreateCategoryInput = ContractSchemas['CreateCategoryInput'];
+
+export interface CategoryTree {
+  level1: BackofficeCategory[];
+  children: Record<string, BackofficeCategory[]>;
+}
+
+export interface UpdateProductInput {
+  name?: string;
   description?: string;
-  categoryId: string;
-  priceCents: number;
-  costCents?: number;
-  lowStockThreshold?: number;
-  variants?: { name: string; priceCents: number }[];
-  coffeeAttributes?: { origin?: string; variety?: string; process?: string; roastLevel?: string; altitude?: number; flavorNotes?: string[] };
+  shortDescription?: string;
+  categoryId?: string;
+  priceCents?: number;
 }
 
 export interface CreateB2BOrderInput {
@@ -482,10 +491,14 @@ export const backofficeApi = {
   getProduct: (productId: string) => fetchBackofficeApi<BackofficeProduct>(`/backoffice/catalog/products/${productId}`),
   createProduct: (data: CreateProductInput) =>
     fetchBackofficeApi<{ productId: string }>('/backoffice/catalog/products', { method: 'POST', body: JSON.stringify(data) }),
-  updateProduct: (productId: string, data: Partial<CreateProductInput>) =>
+  updateProduct: (productId: string, data: UpdateProductInput) =>
     fetchBackofficeApi<{ success: boolean }>(`/backoffice/catalog/products/${productId}`, { method: 'PATCH', body: JSON.stringify(data) }),
   unpublishProduct: (productId: string) =>
     fetchBackofficeApi<{ success: boolean }>(`/backoffice/catalog/products/${productId}/unpublish`, { method: 'POST' }),
+  publishProduct: (productId: string) =>
+    fetchBackofficeApi<unknown>(`/backoffice/catalog/products/${productId}/publish`, { method: 'POST' }).then(() => ({ success: true })),
+  listCategories: () =>
+    fetchBackofficeApi<CategoryTree>('/backoffice/categories'),
   requestProductImageUpload: async (productId: string, data: { contentType: string; sizeBytes: number }) => {
     const wire = await fetchBackofficeApi<WireUploadGrant>(
       `/backoffice/catalog/products/${productId}/images/presign`,

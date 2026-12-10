@@ -172,6 +172,7 @@ export interface BackofficeProductImage {
 }
 
 export interface BackofficeProduct {
+  status?: 'DRAFT' | 'PUBLISHED' | 'ARCHIVED';
   productId: string;
   sku: string;
   name: string;
@@ -480,9 +481,10 @@ export const backofficeApi = {
   },
 
   // --- Ronda 2: Catalog Admin (BACK-02) ---
-  listProducts: (params?: { category?: string; search?: string; pageSize?: number; cursor?: string }) => {
+  listProducts: (params?: { category?: string; search?: string; pageSize?: number; cursor?: string; status?: string }) => {
     const qs = new URLSearchParams();
     if (params?.category) qs.set('category', params.category);
+    if (params?.status) qs.set('status', params.status);
     if (params?.search) qs.set('search', params.search);
     if (params?.pageSize) qs.set('pageSize', String(params.pageSize));
     if (params?.cursor) qs.set('cursor', params.cursor);

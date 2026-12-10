@@ -63,3 +63,17 @@ describe('backofficeApi catalog (estado + categorias)', () => {
     expect(res).toEqual({ success: true });
   });
 });
+
+describe('backofficeApi catalog list status filter', () => {
+  const fetchMock = vi.fn();
+  beforeEach(() => { fetchMock.mockReset(); vi.stubGlobal('fetch', fetchMock); });
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  it('pasa ?status= al backend', async () => {
+    fetchMock.mockResolvedValueOnce({ ok: true, status: 200, statusText: 'OK', json: async () => ({ items: [] }) } as any);
+    await backofficeApi.listProducts({ status: 'DRAFT', pageSize: 50 });
+    const url = String(fetchMock.mock.calls[0][0]);
+    expect(url).toContain('/backoffice/catalog/products?');
+    expect(url).toContain('status=DRAFT');
+  });
+});

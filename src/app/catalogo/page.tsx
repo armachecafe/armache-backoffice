@@ -1,29 +1,56 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useCallback } from 'react';
 import Link from 'next/link';
 import { Plus, Eye, EyeOff, Pencil } from 'lucide-react';
 import { backofficeApi, type BackofficeProduct } from '@/lib/api';
+
+type StatusTab = 'all' | 'PUBLISHED' | 'DRAFT' | 'ARCHIVED';
+
+const TABS: { id: StatusTab; label: string }[] = [
+  { id: 'all', label: 'Todos' },
+  { id: 'PUBLISHED', label: 'Publicados' },
+  { id: 'DRAFT', label: 'Borradores' },
+  { id: 'ARCHIVED', label: 'Archivados' },
+];
+
+async function fetchByStatus(status: Exclude<StatusTab, 'all'>, search?: string): Promise<BackofficeProduct[]> {
+  const r = await backofficeApi.listProducts({ search: search || undefined, pageSize: 50, status });
+  return r.items.map((p) => ({ ...p, status }));
+}
 
 export default function CatalogoAdminPage() {
   const [products, setProducts] = useState<BackofficeProduct[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
+  const [tab, setTab] = useState<StatusTab>('all');
 
-  function fetchProducts(searchTerm?: string) {
+  const fetchProducts = useCallback(async (searchTerm?: string, activeTab: StatusTab = 'all') => {
     setLoading(true);
-    backofficeApi.listProducts({ search: searchTerm || undefined, pageSize: 50 })
-      .then((r) => setProducts(r.items))
-      .catch(() => setProducts([]))
-      .finally(() => setLoading(false));
-  }
+    try {
+      if (activeTab === 'all') {
+        const [pub, draft, arch] = await Promise.all([
+          fetchByStatus('PUBLISHED', searchTerm),
+          fetchByStatus('DRAFT', searchTerm),
+          fetchByStatus('ARCHIVED', searchTerm),
+        ]);
+        setProducts([...pub, ...draft, ...arch]);
+      } else {
+        setProducts(await fetchByStatus(activeTab, searchTerm));
+      }
+    } catch {
+      setProducts([]);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
-  useEffect(() => { fetchProducts(); }, []);
+  useEffect(() => { fetchProducts(search, tab); }, [fetchProducts, tab]);
 
   async function handleUnpublish(productId: string) {
     if (!confirm('¿Despublicar este producto? Ya no será visible en la tienda. Podrás republicarlo después.')) return;
     await backofficeApi.unpublishProduct(productId);
-    fetchProducts(search);
+    fetchProducts(search, tab);
   }
 
   async function handlePublish(productId: string) {
@@ -33,7 +60,17 @@ export default function CatalogoAdminPage() {
     } catch {
       alert('No se pudo publicar. Revisa que tenga variante activa con precio.');
     }
-    fetchProducts(search);
+    fetchProducts(search, tab);
+  }
+
+  function statusBadge(p: BackofficeProduct) {
+    if (p.status === 'DRAFT') {
+      return <span className="inline-flex items-center gap-1 text-xs text-gray-500 bg-gray-100 px-2 py-0.5 rounded-full"><EyeOff className="w-3 h-3" /> Borrador</span>;
+    }
+    if (p.status === 'ARCHIVED') {
+      return <span className="inline-flex items-center gap-1 text-xs text-amber-700 bg-amber-100 px-2 py-0.5 rounded-full"><EyeOff className="w-3 h-3" /> Archivado</span>;
+    }
+    return <span className="inline-flex items-center gap-1 text-xs text-green-700 bg-green-100 px-2 py-0.5 rounded-full"><Eye className="w-3 h-3" /> Público</span>;
   }
 
   return (
@@ -45,10 +82,26 @@ export default function CatalogoAdminPage() {
         </Link>
       </div>
 
+      {/* Status tabs */}
+      <div className="flex gap-1 bg-gray-100 p-1 rounded-lg w-fit" role="tablist" aria-label="Filtrar por estado">
+        {TABS.map((t) => (
+          <button
+            key={t.id}
+            role="tab"
+            aria-selected={tab === t.id}
+            onClick={() => setTab(t.id)}
+            className={`px-3 py-1.5 text-sm font-medium rounded-md transition-colors ${tab === t.id ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-700'}`}
+            data-testid={`catalogo-tab-${t.id.toLowerCase()}`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+
       {/* Search */}
       <div className="flex gap-3">
-        <input type="text" placeholder="Buscar por nombre o SKU..." value={search} onChange={(e) => setSearch(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && fetchProducts(search)} className="flex-1 max-w-xs px-3 py-2 border border-gray-300 rounded-lg text-sm" data-testid="catalogo-search" />
-        <button onClick={() => fetchProducts(search)} className="px-4 py-2 bg-gray-100 text-gray-700 text-sm rounded-lg hover:bg-gray-200" data-testid="catalogo-search-button">Buscar</button>
+        <input type="text" placeholder="Buscar por nombre o SKU..." value={search} onChange={(e) => setSearch(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && fetchProducts(search, tab)} className="flex-1 max-w-xs px-3 py-2 border border-gray-300 rounded-lg text-sm" data-testid="catalogo-search" />
+        <button onClick={() => fetchProducts(search, tab)} className="px-4 py-2 bg-gray-100 text-gray-700 text-sm rounded-lg hover:bg-gray-200" data-testid="catalogo-search-button">Buscar</button>
       </div>
 
       {/* Products table */}
@@ -77,13 +130,7 @@ export default function CatalogoAdminPage() {
                   </td>
                   <td className="px-4 py-3 text-gray-500 font-mono text-xs hidden sm:table-cell">{p.sku}</td>
                   <td className="px-4 py-3 text-right font-medium">S/ {(p.priceCents / 100).toFixed(2)}</td>
-                  <td className="px-4 py-3 text-center">
-                    {p.published ? (
-                      <span className="inline-flex items-center gap-1 text-xs text-green-700 bg-green-100 px-2 py-0.5 rounded-full"><Eye className="w-3 h-3" /> Público</span>
-                    ) : (
-                      <span className="inline-flex items-center gap-1 text-xs text-gray-500 bg-gray-100 px-2 py-0.5 rounded-full"><EyeOff className="w-3 h-3" /> Oculto</span>
-                    )}
-                  </td>
+                  <td className="px-4 py-3 text-center">{statusBadge(p)}</td>
                   <td className="px-4 py-3 text-right">
                     <div className="flex items-center justify-end gap-2">
                       {/* Static route + query param (?id=): reliable in static export.

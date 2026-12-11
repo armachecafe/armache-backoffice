@@ -20,6 +20,12 @@ export function OrderDetailAdmin({ order, onUpdate }: OrderDetailAdminProps) {
 
   const createdDate = new Date(order.createdAt).toLocaleDateString('es-PE', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 
+  // El backend manda la historia en orden cronológico (lo más viejo primero);
+  // la vista muestra lo más reciente primero con el estado actual resaltado.
+  const timelineDesc = [...order.timeline].sort(
+    (a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime(),
+  );
+
   async function handleAddNote() {
     if (!noteText.trim()) return;
     setAddingNote(true);
@@ -67,7 +73,7 @@ export function OrderDetailAdmin({ order, onUpdate }: OrderDetailAdminProps) {
       <div className="bg-white rounded-xl border border-gray-200 p-4">
         <h3 className="text-sm font-semibold text-gray-700 mb-3">Estado</h3>
         <ol className="space-y-2">
-          {order.timeline.map((ev, i) => (
+          {timelineDesc.map((ev, i) => (
             <li key={i} className="flex items-center gap-3 text-sm">
               <div className={`w-2 h-2 rounded-full ${i === 0 ? 'bg-brand-primary' : 'bg-gray-300'}`} />
               <span className="font-medium text-gray-900">{ev.status}</span>

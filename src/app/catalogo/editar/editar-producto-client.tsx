@@ -1,11 +1,31 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { backofficeApi, type BackofficeProduct, type BackofficeCategory } from '@/lib/api';
+import { backofficeApi, type BackofficeProduct, type BackofficeCategory, type UpdateProductInput } from '@/lib/api';
 import { ArrowLeft } from 'lucide-react';
 import Link from 'next/link';
 import { ProductImageManager } from '@/components/catalog/product-image-manager';
+
+export interface ProductEditFields {
+  name: string;
+  description: string;
+  categoryId: string;
+  priceCents: number;
+  featured: boolean;
+  initialFeatured: boolean;
+}
+
+/** Arma el payload del PATCH. `featured` viaja solo si cambió (contrato admin@1.10.0). */
+export function buildUpdateProductInput(f: ProductEditFields): UpdateProductInput {
+  return {
+    name: f.name,
+    description: f.description || undefined,
+    categoryId: f.categoryId,
+    priceCents: f.priceCents,
+    ...(f.featured !== f.initialFeatured ? { featured: f.featured } : {}),
+  };
+}
 
 function flattenCategories(level1: BackofficeCategory[], children: Record<string, BackofficeCategory[]>): BackofficeCategory[] {
   return [...level1, ...Object.values(children).flat()];
@@ -24,6 +44,8 @@ export function EditarProductoClient() {
   const [description, setDescription] = useState('');
   const [categoryId, setCategoryId] = useState('');
   const [priceCents, setPriceCents] = useState('');
+  const [featured, setFeatured] = useState(false);
+  const initialFeatured = useRef(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
@@ -43,6 +65,9 @@ export function EditarProductoClient() {
         setDescription(p.description ?? '');
         setCategoryId(p.categoryId);
         setPriceCents(String(p.priceCents / 100));
+        const f = (p as { featured?: boolean }).featured ?? false;
+        setFeatured(f);
+        initialFeatured.current = f;
       })
       .catch((err) => setError(err instanceof Error ? err.message : 'Error al cargar producto'))
       .finally(() => setLoading(false));
@@ -55,12 +80,14 @@ export function EditarProductoClient() {
     setError('');
     setSuccess('');
     try {
-      await backofficeApi.updateProduct(productId, {
+      await backofficeApi.updateProduct(productId, buildUpdateProductInput({
         name,
-        description: description || undefined,
+        description,
         categoryId,
         priceCents: Math.round(Number(priceCents) * 100),
-      });
+        featured,
+        initialFeatured: initialFeatured.current,
+      }));
       setSuccess('Producto actualizado correctamente');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Error al actualizar producto');
@@ -136,6 +163,26 @@ export function EditarProductoClient() {
           <label htmlFor="edit-price" className="block text-sm font-medium text-gray-700 mb-1">Precio (S/) *</label>
           <input id="edit-price" type="number" step="0.01" min="0.01" required value={priceCents} onChange={(e) => setPriceCents(e.target.value)} className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm" data-testid="edit-product-price" />
           <p className="text-xs text-gray-400 mt-1">Actualiza el precio de la variante por defecto.</p>
+        </div>
+
+        <div className="flex items-center justify-between gap-3 rounded-lg border border-gray-200 px-3 py-2">
+          <div>
+            <label htmlFor="edit-featured" className="block text-sm font-medium text-gray-700">Destacado en tienda</label>
+            <p className="text-xs text-gray-400">Visible en la sección de destacados del storefront.</p>
+          </div>
+          <button
+            id="edit-featured"
+            type="button"
+            role="switch"
+            aria-checked={featured}
+            aria-label="Destacado en tienda"
+            title={featured ? 'Destacado — clic para quitar' : 'No destacado — clic para destacar'}
+            onClick={() => setFeatured((v) => !v)}
+            className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${featured ? 'bg-green-600' : 'bg-gray-300'}`}
+            data-testid="edit-product-featured"
+          >
+            <span className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${featured ? 'translate-x-6' : 'translate-x-1'}`} />
+          </button>
         </div>
 
         {error && <p className="text-sm text-red-600" data-testid="edit-product-error">{error}</p>}

@@ -195,6 +195,8 @@ export interface BackofficeProduct {
   published: boolean;
   variants?: { variantId: string; name: string; priceCents: number; inStock: boolean }[];
   createdAt: string;
+  // Contrato admin@1.10.0: el detalle ya trae `featured` (lista curada del storefront).
+  featured?: boolean;
 }
 
 // --- Ronda catalogo-estado (admin@{latest}): product create/update/category shapes
@@ -216,6 +218,8 @@ export interface UpdateProductInput {
   shortDescription?: string;
   categoryId?: string;
   priceCents?: number;
+  // Contrato admin@1.10.0 (armachecafe/armachecafe#84): el update acepta `featured`.
+  featured?: boolean;
 }
 
 export interface CreateB2BOrderInput {
